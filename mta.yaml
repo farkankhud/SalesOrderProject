@@ -1,0 +1,140 @@
+_schema-version: 3.3.0
+ID: SalesOrder
+description: A simple CAP project.
+version: 1.0.0
+modules:
+- name: SalesOrder-srv
+  type: nodejs
+  path: gen/srv
+  requires:
+  - name: SalesOrder-db
+  - name: SalesOrder-xsuaa
+  - name: SalesOrder-destination-service
+  provides:
+  - name: srv-api
+    properties:
+      srv-url: ${default-url}
+  parameters:
+    buildpack: nodejs_buildpack
+    instances: 1
+  build-parameters:
+    builder: npm-ci
+- name: SalesOrder-db-deployer
+  type: hdb
+  path: gen/db
+  requires:
+  - name: SalesOrder-db
+  parameters:
+    buildpack: nodejs_buildpack
+- name: SalesOrder-destination-content
+  type: com.sap.application.content
+  requires:
+  - name: SalesOrder-destination-service
+    parameters:
+      content-target: true
+  - name: SalesOrder_html_repo_host
+    parameters:
+      service-key:
+        name: SalesOrder_html_repo_host-key
+  - name: SalesOrder-xsuaa
+    parameters:
+      service-key:
+        name: SalesOrder-xsuaa-key
+  parameters:
+    content:
+      instance:
+        destinations:
+        - Name: SalesOrder_Approuter_SalesOrder_html_repo_host
+          ServiceInstanceName: SalesOrder-html5-app-host-service
+          ServiceKeyName: SalesOrder_html_repo_host-key
+          sap.cloud.service: SalesOrder-Approuter
+        - Authentication: OAuth2UserTokenExchange
+          Name: SalesOrder_Approuter_SalesOrder_xsuaa
+          ServiceInstanceName: SalesOrder-xsuaa
+          ServiceKeyName: SalesOrder-xsuaa-key
+          sap.cloud.service: SalesOrder-Approuter
+        existing_destinations_policy: ignore
+  build-parameters:
+    no-source: true
+- name: SalesOrder-app-content
+  type: com.sap.application.content
+  path: .
+  requires:
+  - name: SalesOrder_html_repo_host
+    parameters:
+      content-target: true
+  build-parameters:
+    build-result: resources
+    requires:
+    - artifacts:
+      - appsalesordersalesorderapp.zip
+      name: appsalesordersalesorderapp
+      target-path: resources/
+- name: appsalesordersalesorderapp
+  type: html5
+  path: app/salesorder-app
+  build-parameters:
+    build-result: dist
+    builder: custom
+    commands:
+    - npm install
+    - npm run build:cf
+    supported-platforms: []
+resources:
+- name: SalesOrder-db
+  type: com.sap.xs.hdi-container
+  parameters:
+    service: hana
+    service-plan: hdi-shared
+- name: SalesOrder-xsuaa
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: xsuaa
+    service-path: ./xs-security.json
+    service-plan: application
+
+- name: SalesOrder-destination-service
+  type: org.cloudfoundry.managed-service
+  
+  parameters:
+    service: destination
+    service-name: SalesOrder-destination-service
+    service-plan: lite
+    config:
+      HTML5Runtime_enabled: true
+      init_data:
+        instance:
+          destinations:
+           - Name: ui5
+             Authentication: NoAuthentication
+             ProxyType: Internet
+             Type: HTTP
+             URL: https://ui5.sap.com
+           - Name: SalesOrder-srv-api
+             URL: ~{srv-api/srv-url}
+             ProxyType: Internet
+             Type: HTTP
+             Authentication: NoAuthentication
+             HTML5.DynamicDestination: true
+             HTML5.ForwardAuthToken: true
+          existing_destinations_policy: update
+      version: 1.0.0
+  requires:
+   - name: srv-api
+
+    
+- name: SalesOrder_html_repo_host
+  type: org.cloudfoundry.managed-service
+  parameters:
+    service: html5-apps-repo
+    service-name: SalesOrder-html5-app-host-service
+    service-plan: app-host
+parameters:
+  deploy_mode: html5-repo
+  enable-parallel-deployments: true
+build-parameters:
+  before-all:
+  - builder: custom
+    commands:
+    - npm ci
+    - npx cds build --production

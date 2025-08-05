@@ -1,0 +1,30 @@
+
+POST http://localhost:4004/odata/v4/my/soHeader 
+Content-Type: application/json
+
+{
+ 
+  "customer": "Hexa",
+  
+  "salesOrg": "1000",
+  "soDate": "2025-03-02",
+  "soNumber": "3",
+  "soType": "NB",
+  "navToSalesItem": [
+    {
+      
+     
+      "id_soNumber": "2",
+      "material": "Pencil",
+      "modifiedAt": null,
+      "modifiedBy": null,
+      "plant": "1000",
+      "quantity": 12.00,
+      "value": 1000.00
+    }
+  ]
+}
+
+###
+GET  http://localhost:4004/odata/v4/my/soHeader('1')?$expand=navToSalesItem
+Content-Type: application/json
